@@ -6,13 +6,16 @@ from .vagueness import VaguenessDetector
 from .referential import ReferentialDetector
 from .lexical import LexicalDetector
 from .syntactic import SyntacticDetector, PATTERNS
+from .semantic import SemanticDetector, PATTERNS as SEMANTIC_PATTERNS
+from .pragmatic import PragmaticDetector
 
 CONFIG_DIR = Path(__file__).resolve().parents[2] / "configs"
-DEFAULT_RULES = CONFIG_DIR / "ambiguity_rules_v04.yaml"
+DEFAULT_RULES = CONFIG_DIR / "ambiguity_rules_v05.yaml"
+V04_RULES = CONFIG_DIR / "ambiguity_rules_v04.yaml"
 V03_RULES = CONFIG_DIR / "ambiguity_rules_v03.yaml"
 V02_RULES = CONFIG_DIR / "ambiguity_rules_v02.yaml"
 LEGACY_RULES = CONFIG_DIR / "ambiguity_rules.yaml"
-SUPPORTED_TYPES = ("AMB01", "AMB02", "AMB04", "AMB06")
+SUPPORTED_TYPES = ("AMB01", "AMB02", "AMB03", "AMB04", "AMB05", "AMB06")
 REQUIRED_FIELDS = {"id", "type", "dimension", "phrases", "explanation",
                    "missing_criterion", "impact", "clarification_question"}
 
@@ -38,8 +41,8 @@ class RuleBasedDetector:
             criterion = rule["missing_criterion"]
             if rule["type"] == "AMB06" and (not isinstance(criterion, str) or not criterion.strip()):
                 raise ValueError("AMB06 needs a missing criterion")
-            if rule["type"] in {"AMB01", "AMB02", "AMB04"} and criterion is not None:
-                raise ValueError("AMB01/AMB02/AMB04 missing_criterion must be null")
+            if rule["type"] in {"AMB01", "AMB02", "AMB03", "AMB04", "AMB05"} and criterion is not None:
+                raise ValueError("AMB01–AMB05 missing_criterion must be null")
             if (not isinstance(rule["phrases"], list) or not rule["phrases"]
                     or any(not isinstance(p, str) or not p.strip() for p in rule["phrases"])):
                 raise ValueError("Rule phrases must be a nonempty list of nonempty strings")
@@ -53,6 +56,12 @@ class RuleBasedDetector:
                     raise ValueError("AMB01 requires lowercase lemmas, allowed POS, min_senses >= 2")
             if rule["type"] == "AMB02" and rule.get("pattern") not in PATTERNS:
                 raise ValueError("AMB02 requires a supported syntactic pattern")
+            if rule["type"] in {"AMB03", "AMB05"}:
+                hypotheses = rule.get("interpretation_hypotheses")
+                valid_patterns = SEMANTIC_PATTERNS if rule["type"] == "AMB03" else {"context_phrase"}
+                if (rule.get("pattern") not in valid_patterns or not isinstance(hypotheses, list)
+                        or len(hypotheses) < 2 or any(not isinstance(h, str) or not h.strip() for h in hypotheses)):
+                    raise ValueError("AMB03/AMB05 require supported patterns and at least two hypothesis templates")
             guard = rule.get("numeric_follow_phrases", [])
             if not isinstance(guard, list) or any(not isinstance(p, str) or p not in rule["phrases"] for p in guard):
                 raise ValueError("numeric_follow_phrases must be a subset of phrases")
@@ -65,6 +74,8 @@ class RuleBasedDetector:
             raise ValueError(f"Selected types must be available in rules: {sorted(available)}")
         self.types = tuple(t for t in SUPPORTED_TYPES if t in requested)
         self.detectors = {
+            "AMB03": SemanticDetector(r for r in config["rules"] if r["type"] == "AMB03"),
+            "AMB05": PragmaticDetector(r for r in config["rules"] if r["type"] == "AMB05"),
             "AMB06": VaguenessDetector(r for r in config["rules"] if r["type"] == "AMB06"),
             "AMB04": ReferentialDetector(r for r in config["rules"] if r["type"] == "AMB04"),
         }
