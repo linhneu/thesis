@@ -1,4 +1,4 @@
-"""Run the AMB04/AMB06 candidate baseline on a single sentence or a processed workbook."""
+"""Run the AMB01/AMB04/AMB06 candidate baseline on a single sentence or a processed workbook."""
 import argparse
 import json
 from pathlib import Path
@@ -16,6 +16,7 @@ CANDIDATE_COLUMNS = [
     "requirement_id", "source_row", "rule_id", "ambiguity_type", "dimension",
     "span", "span_start", "span_end", "explanation", "missing_criterion",
     "impact", "clarification_question",
+    "lemma", "pos_tag", "wordnet_sense_count", "wordnet_senses",
 ]
 PREDICTION_COLUMNS = [
     "requirement_id", "source_row", "requirement_text", "method", "rules_version",
@@ -51,7 +52,11 @@ def run_workbook(detector, input_path, output_path, sheet="Requirements"):
             result[f"{t}_candidate_count"] = count if evaluated else None
             result[f"{t}_rule_prediction"] = int(bool(count)) if evaluated else None
         predictions.append(result)
-        candidates.extend({"requirement_id": rid, "source_row": row_number, **hit} for hit in hits)
+        for hit in hits:
+            row = {"requirement_id": rid, "source_row": row_number, **hit}
+            if "wordnet_senses" in row:
+                row["wordnet_senses"] = json.dumps(row["wordnet_senses"], ensure_ascii=False)
+            candidates.append(row)
     summary = [
         ("method", "RULE_BASED"),
         ("evaluated_type", ",".join(detector.types)),
@@ -64,6 +69,7 @@ def run_workbook(detector, input_path, output_path, sheet="Requirements"):
         ("empty_text_records", sum(p["candidate_status"] == "EMPTY_TEXT" for p in predictions)),
         ("total_candidates", len(candidates)),
     ]
+    summary.extend(sorted(detector.backend_metadata.items()))
     for t in detector.types:
         summary.extend([
             (f"{t}_records_with_candidates", sum(p[f"{t}_rule_prediction"] == 1 for p in predictions)),
