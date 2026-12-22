@@ -6,6 +6,7 @@ from pathlib import Path
 import pandas as pd
 
 from src.nlp import RuleBasedDetector
+from src.nlp.detector import V03_RULES
 from scripts.run_rule_based import run_workbook
 
 
@@ -48,7 +49,7 @@ class LexicalTests(unittest.TestCase):
         self.assertEqual(hit["rule_id"], "LEX002")
 
     def test_multiple_types(self):
-        detector = RuleBasedDetector(lexical_backend=FakeBackend())
+        detector = RuleBasedDetector(V03_RULES, lexical_backend=FakeBackend())
         result = detector.detect("L5", "They shall display the balance quickly.")
         self.assertEqual([h["ambiguity_type"] for h in result["candidates"]], ["AMB04", "AMB01", "AMB06"])
 
