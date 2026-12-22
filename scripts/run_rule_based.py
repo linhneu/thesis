@@ -1,4 +1,4 @@
-"""Run the AMB01/AMB04/AMB06 candidate baseline on a single sentence or a processed workbook."""
+"""Run the AMB01/AMB02/AMB04/AMB06 candidate baseline on a single sentence or a processed workbook."""
 import argparse
 import json
 from pathlib import Path
@@ -17,6 +17,7 @@ CANDIDATE_COLUMNS = [
     "span", "span_start", "span_end", "explanation", "missing_criterion",
     "impact", "clarification_question",
     "lemma", "pos_tag", "wordnet_sense_count", "wordnet_senses",
+    "syntax_pattern", "pos_sequence", "attachment_hypotheses",
 ]
 PREDICTION_COLUMNS = [
     "requirement_id", "source_row", "requirement_text", "method", "rules_version",
@@ -54,8 +55,9 @@ def run_workbook(detector, input_path, output_path, sheet="Requirements"):
         predictions.append(result)
         for hit in hits:
             row = {"requirement_id": rid, "source_row": row_number, **hit}
-            if "wordnet_senses" in row:
-                row["wordnet_senses"] = json.dumps(row["wordnet_senses"], ensure_ascii=False)
+            for key in ("wordnet_senses", "pos_sequence", "attachment_hypotheses"):
+                if key in row:
+                    row[key] = json.dumps(row[key], ensure_ascii=False)
             candidates.append(row)
     summary = [
         ("method", "RULE_BASED"),
