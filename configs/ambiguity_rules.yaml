@@ -1,0 +1,60 @@
+# Exploratory v0.1 rules; not a validated taxonomy or gold labels.
+version: "0.1.0"
+language: EN
+rules:
+  - id: VAG001
+    type: AMB06
+    dimension: performance
+    phrases: [quickly, rapidly, promptly, fast, efficiently, without delay, real time, real-time]
+    missing_criterion: "Maximum response time or minimum throughput under specified load."
+    explanation: "Performance wording may lack a measurable timing or capacity threshold."
+    impact: "Performance acceptance tests may disagree."
+    clarification_question: "What response time or throughput is acceptable, and under what workload?"
+  - id: VAG002
+    type: AMB06
+    dimension: usability
+    phrases: [user-friendly, easy to use, intuitive, easily, simple to use]
+    missing_criterion: "Measurable usability criterion, target users and tasks."
+    explanation: "Usability wording may depend on subjective judgment."
+    impact: "Usability acceptance criteria may differ between reviewers."
+    clarification_question: "Which users and tasks should be tested, and what measurable usability threshold applies?"
+  - id: VAG003
+    type: AMB06
+    dimension: adequacy
+    phrases: [adequate, sufficient, appropriate, reasonable, acceptable, satisfactory]
+    missing_criterion: "Explicit threshold or decision criterion for adequacy."
+    explanation: "An evaluative term may not specify what is sufficient or acceptable."
+    impact: "Implementation choices and acceptance decisions may vary."
+    clarification_question: "What explicit criterion determines whether this is adequate or acceptable?"
+  - id: VAG004
+    type: AMB06
+    dimension: frequency
+    phrases: [regularly, periodically, frequently, occasionally, as often as possible]
+    missing_criterion: "Schedule, interval or triggering condition."
+    explanation: "Frequency wording may leave the interval unspecified."
+    impact: "Scheduling and test expectations may differ."
+    clarification_question: "At what interval or under which triggering condition must the action occur?"
+  - id: VAG005
+    type: AMB06
+    dimension: quantity
+    phrases: [many, few, several, a number of, a large number of, enough]
+    missing_criterion: "Minimum, maximum or exact quantity."
+    explanation: "A qualitative quantity may lack a defined numerical boundary."
+    impact: "Capacity or completeness requirements may be tested inconsistently."
+    clarification_question: "What minimum, maximum or exact quantity is required?"
+  - id: VAG006
+    type: AMB06
+    dimension: reliability_security
+    phrases: [reliable, robust, secure, safely, high availability]
+    missing_criterion: "Applicable measurable quality target, threat model or standard."
+    explanation: "A broad quality adjective may lack a concrete acceptance criterion."
+    impact: "Quality assurance may use incompatible acceptance criteria."
+    clarification_question: "Which measurable quality target or applicable standard defines success?"
+  - id: VAG007
+    type: AMB06
+    dimension: degree
+    phrases: [approximately, about, almost, minimal, maximum possible, as much as possible]
+    missing_criterion: "Permitted tolerance, bound or optimization criterion."
+    explanation: "A degree or approximation term may leave the allowed deviation unspecified."
+    impact: "Different tolerances may result in inconsistent tests."
+    clarification_question: "What tolerance, bound or optimization criterion is acceptable?"
