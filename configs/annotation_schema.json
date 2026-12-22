@@ -1,0 +1,200 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "requirement_id": {
+      "type": "string"
+    },
+    "ambiguity_label": {
+      "enum": [
+        0,
+        1,
+        "U"
+      ]
+    },
+    "ambiguity_types": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "AMB01",
+          "AMB02",
+          "AMB03",
+          "AMB04",
+          "AMB05",
+          "AMB06"
+        ]
+      },
+      "uniqueItems": true
+    },
+    "issues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "AMB01",
+              "AMB02",
+              "AMB03",
+              "AMB04",
+              "AMB05",
+              "AMB06"
+            ]
+          },
+          "span": {
+            "type": "string"
+          },
+          "span_start": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "span_end": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "explanation": {
+            "type": "string"
+          },
+          "interpretations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "missing_criterion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "impact": {
+            "type": "string"
+          },
+          "context_evidence": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "source_id": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "source_id",
+                "text"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "resolution_status": {
+            "enum": [
+              "NOT_SEARCHED",
+              "NOT_FOUND",
+              "PARTIAL",
+              "RESOLVED"
+            ]
+          },
+          "resolved_meaning": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "span",
+          "span_start",
+          "span_end",
+          "explanation",
+          "interpretations",
+          "missing_criterion",
+          "impact",
+          "context_evidence",
+          "resolution_status",
+          "resolved_meaning"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "review_note": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "annotation_source": {
+      "const": "LLM"
+    },
+    "review_status": {
+      "const": "PENDING"
+    }
+  },
+  "required": [
+    "requirement_id",
+    "ambiguity_label",
+    "ambiguity_types",
+    "issues",
+    "review_note",
+    "annotation_source",
+    "review_status"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "ambiguity_label": {
+            "const": 1
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "issues": {
+            "minItems": 1
+          },
+          "ambiguity_types": {
+            "minItems": 1
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "issues": {
+            "maxItems": 0
+          },
+          "ambiguity_types": {
+            "maxItems": 0
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "ambiguity_label": {
+            "const": "U"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "review_note": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  ]
+}

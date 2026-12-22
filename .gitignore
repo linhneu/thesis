@@ -1,0 +1,13 @@
+
+.venv/
+venv/
+__pycache__/
+*.pyc
+.DS_Store
+.env
+.env.*
+data/raw/
+models/
+checkpoints/
+*.log
+~$*.xlsx
