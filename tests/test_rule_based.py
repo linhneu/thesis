@@ -6,7 +6,7 @@ import pandas as pd
 from openpyxl import load_workbook
 
 from src.nlp import RuleBasedDetector
-from src.nlp.detector import LEGACY_RULES
+from src.nlp.detector import LEGACY_RULES, V02_RULES
 from scripts.run_rule_based import run_workbook
 
 
@@ -112,7 +112,7 @@ class RuleBasedTests(unittest.TestCase):
 
     def test_mixed_types_and_selection(self):
         text = "They shall respond quickly."
-        d = RuleBasedDetector()
+        d = RuleBasedDetector(V02_RULES)
         result = d.detect("R17", text)
         self.assertEqual([h["ambiguity_type"] for h in result["candidates"]], ["AMB04", "AMB06"])
         self.assertEqual(RuleBasedDetector(types=["AMB06"]).detect("R17", text)["candidates"][0]["span"], "quickly")
@@ -126,7 +126,7 @@ class RuleBasedTests(unittest.TestCase):
             pd.DataFrame({"requirement_id": ["a", "b", "c"],
                           "requirement_text": ["They shall respond quickly.", "Respond within two seconds.", ""]}).to_excel(
                 source, sheet_name="Requirements", index=False)
-            stats = run_workbook(RuleBasedDetector(), source, dest)
+            stats = run_workbook(RuleBasedDetector(V02_RULES), source, dest)
             self.assertEqual(stats["AMB04_total_candidates"], 1)
             self.assertEqual(stats["AMB06_total_candidates"], 1)
             self.assertEqual(stats["records_with_candidates"], 1)
