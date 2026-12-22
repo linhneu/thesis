@@ -5,18 +5,20 @@ import yaml
 from .vagueness import VaguenessDetector
 from .referential import ReferentialDetector
 from .lexical import LexicalDetector
+from .syntactic import SyntacticDetector, PATTERNS
 
 CONFIG_DIR = Path(__file__).resolve().parents[2] / "configs"
-DEFAULT_RULES = CONFIG_DIR / "ambiguity_rules_v03.yaml"
+DEFAULT_RULES = CONFIG_DIR / "ambiguity_rules_v04.yaml"
+V03_RULES = CONFIG_DIR / "ambiguity_rules_v03.yaml"
 V02_RULES = CONFIG_DIR / "ambiguity_rules_v02.yaml"
 LEGACY_RULES = CONFIG_DIR / "ambiguity_rules.yaml"
-SUPPORTED_TYPES = ("AMB01", "AMB04", "AMB06")
+SUPPORTED_TYPES = ("AMB01", "AMB02", "AMB04", "AMB06")
 REQUIRED_FIELDS = {"id", "type", "dimension", "phrases", "explanation",
                    "missing_criterion", "impact", "clarification_question"}
 
 
 class RuleBasedDetector:
-    def __init__(self, rules_path=DEFAULT_RULES, types=None, lexical_backend=None):
+    def __init__(self, rules_path=DEFAULT_RULES, types=None, lexical_backend=None, syntactic_backend=None):
         with Path(rules_path).open(encoding="utf-8") as file:
             config = yaml.safe_load(file)
         if (not isinstance(config, dict) or not isinstance(config.get("version"), str)
@@ -36,8 +38,8 @@ class RuleBasedDetector:
             criterion = rule["missing_criterion"]
             if rule["type"] == "AMB06" and (not isinstance(criterion, str) or not criterion.strip()):
                 raise ValueError("AMB06 needs a missing criterion")
-            if rule["type"] in {"AMB01", "AMB04"} and criterion is not None:
-                raise ValueError("AMB01/AMB04 missing_criterion must be null")
+            if rule["type"] in {"AMB01", "AMB02", "AMB04"} and criterion is not None:
+                raise ValueError("AMB01/AMB02/AMB04 missing_criterion must be null")
             if (not isinstance(rule["phrases"], list) or not rule["phrases"]
                     or any(not isinstance(p, str) or not p.strip() for p in rule["phrases"])):
                 raise ValueError("Rule phrases must be a nonempty list of nonempty strings")
@@ -49,6 +51,8 @@ class RuleBasedDetector:
                         or type(minimum) is not int or minimum < 2
                         or any(not p.isalpha() or p != p.casefold() for p in rule["phrases"])):
                     raise ValueError("AMB01 requires lowercase lemmas, allowed POS, min_senses >= 2")
+            if rule["type"] == "AMB02" and rule.get("pattern") not in PATTERNS:
+                raise ValueError("AMB02 requires a supported syntactic pattern")
             guard = rule.get("numeric_follow_phrases", [])
             if not isinstance(guard, list) or any(not isinstance(p, str) or p not in rule["phrases"] for p in guard):
                 raise ValueError("numeric_follow_phrases must be a subset of phrases")
@@ -69,6 +73,13 @@ class RuleBasedDetector:
             lexical = LexicalDetector((r for r in config["rules"] if r["type"] == "AMB01"), backend=lexical_backend)
             self.detectors["AMB01"] = lexical
             self.backend_metadata = dict(lexical.backend.metadata)
+        if "AMB02" in self.types:
+            # Reuse the real or injected POS backend when lexical is also selected.
+            backend = syntactic_backend if syntactic_backend is not None else (
+                self.detectors["AMB01"].backend if "AMB01" in self.detectors else None)
+            syntax = SyntacticDetector((r for r in config["rules"] if r["type"] == "AMB02"), backend=backend)
+            self.detectors["AMB02"] = syntax
+            self.backend_metadata.update(syntax.backend.metadata)
 
     def detect(self, requirement_id: str, requirement_text: str) -> dict:
         if not isinstance(requirement_id, str) or not requirement_id.strip():
