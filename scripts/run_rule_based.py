@@ -1,4 +1,4 @@
-"""Run the AMB06 candidate baseline on a single sentence or a processed workbook."""
+"""Run the AMB04/AMB06 candidate baseline on a single sentence or a processed workbook."""
 import argparse
 import json
 from pathlib import Path
@@ -9,7 +9,7 @@ import pandas as pd
 # Supports invocation from the repository root or any working directory.
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from src.nlp.detector import RuleBasedDetector, DEFAULT_RULES
+from src.nlp.detector import RuleBasedDetector, DEFAULT_RULES, SUPPORTED_TYPES
 
 ID_COLUMNS = ("requirement_id", "record_id", "source_id")
 CANDIDATE_COLUMNS = [
@@ -20,6 +20,7 @@ CANDIDATE_COLUMNS = [
 PREDICTION_COLUMNS = [
     "requirement_id", "source_row", "requirement_text", "method", "rules_version",
     "evaluated_types", "candidate_status", "rule_prediction", "candidate_count",
+    *[f"{t}_{field}" for t in SUPPORTED_TYPES for field in ("candidate_count", "rule_prediction")],
 ]
 
 
@@ -44,11 +45,16 @@ def run_workbook(detector, input_path, output_path, sheet="Requirements"):
         hits = result.pop("candidates")
         result["evaluated_types"] = ",".join(result["evaluated_types"])
         result.update(source_row=row_number, candidate_count=len(hits))
+        for t in SUPPORTED_TYPES:
+            count = sum(h["ambiguity_type"] == t for h in hits)
+            evaluated = t in detector.types and bool(text.strip())
+            result[f"{t}_candidate_count"] = count if evaluated else None
+            result[f"{t}_rule_prediction"] = int(bool(count)) if evaluated else None
         predictions.append(result)
         candidates.extend({"requirement_id": rid, "source_row": row_number, **hit} for hit in hits)
     summary = [
         ("method", "RULE_BASED"),
-        ("evaluated_type", "AMB06"),
+        ("evaluated_type", ",".join(detector.types)),
         ("rules_version", detector.version),
         ("input_file", input_path.name),
         ("input_sheet", sheet),
@@ -58,6 +64,11 @@ def run_workbook(detector, input_path, output_path, sheet="Requirements"):
         ("empty_text_records", sum(p["candidate_status"] == "EMPTY_TEXT" for p in predictions)),
         ("total_candidates", len(candidates)),
     ]
+    for t in detector.types:
+        summary.extend([
+            (f"{t}_records_with_candidates", sum(p[f"{t}_rule_prediction"] == 1 for p in predictions)),
+            (f"{t}_total_candidates", sum(h["ambiguity_type"] == t for h in candidates)),
+        ])
     output_path.parent.mkdir(parents=True, exist_ok=True)
     with pd.ExcelWriter(output_path, engine="openpyxl") as writer:
         pd.DataFrame(predictions, columns=PREDICTION_COLUMNS).to_excel(writer, sheet_name="Predictions", index=False)
@@ -82,9 +93,10 @@ def main():
     parser.add_argument("--id", default="DEMO-001", help="ID for --text")
     parser.add_argument("--sheet", default="Requirements")
     parser.add_argument("--rules", type=Path, default=DEFAULT_RULES)
+    parser.add_argument("--types", nargs="+", choices=SUPPORTED_TYPES, help="Restrict evaluated types")
     parser.add_argument("--output", type=Path, help="Required in workbook mode")
     args = parser.parse_args()
-    detector = RuleBasedDetector(args.rules)
+    detector = RuleBasedDetector(args.rules, types=args.types)
     if args.text is not None:
         print(json.dumps(detector.detect(args.id, args.text), indent=2, ensure_ascii=False))
     else:
