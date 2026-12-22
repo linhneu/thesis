@@ -1,0 +1,197 @@
+# Exploratory v0.1 rules; not a validated taxonomy or gold labels.
+version: "0.5.0"
+language: EN
+rules:
+  - id: VAG001
+    type: AMB06
+    dimension: performance
+    phrases: [quickly, rapidly, promptly, fast, efficiently, without delay, real time, real-time]
+    missing_criterion: "Maximum response time or minimum throughput under specified load."
+    explanation: "Performance wording may lack a measurable timing or capacity threshold."
+    impact: "Performance acceptance tests may disagree."
+    clarification_question: "What response time or throughput is acceptable, and under what workload?"
+  - id: VAG002
+    type: AMB06
+    dimension: usability
+    phrases: [user-friendly, easy to use, intuitive, easily, simple to use, clearly readable]
+    missing_criterion: "Measurable usability criterion, target users and tasks."
+    explanation: "Usability wording may depend on subjective judgment."
+    impact: "Usability acceptance criteria may differ between reviewers."
+    clarification_question: "Which users and tasks should be tested, and what measurable usability threshold applies?"
+  - id: VAG003
+    type: AMB06
+    dimension: adequacy
+    phrases: [adequate, sufficient, appropriate, reasonable, acceptable, satisfactory]
+    missing_criterion: "Explicit threshold or decision criterion for adequacy."
+    explanation: "An evaluative term may not specify what is sufficient or acceptable."
+    impact: "Implementation choices and acceptance decisions may vary."
+    clarification_question: "What explicit criterion determines whether this is adequate or acceptable?"
+  - id: VAG004
+    type: AMB06
+    dimension: frequency
+    phrases: [regularly, periodically, frequently, occasionally, as often as possible]
+    missing_criterion: "Schedule, interval or triggering condition."
+    explanation: "Frequency wording may leave the interval unspecified."
+    impact: "Scheduling and test expectations may differ."
+    clarification_question: "At what interval or under which triggering condition must the action occur?"
+  - id: VAG005
+    type: AMB06
+    dimension: quantity
+    phrases: [many, few, several, a number of, a large number of, enough, a small number of, small number of]
+    missing_criterion: "Minimum, maximum or exact quantity."
+    explanation: "A qualitative quantity may lack a defined numerical boundary."
+    impact: "Capacity or completeness requirements may be tested inconsistently."
+    clarification_question: "What minimum, maximum or exact quantity is required?"
+  - id: VAG006
+    type: AMB06
+    dimension: reliability_security
+    phrases: [reliable, robust, secure, safely, high availability, rugged]
+    missing_criterion: "Applicable measurable quality target, threat model or standard."
+    explanation: "A broad quality adjective may lack a concrete acceptance criterion."
+    impact: "Quality assurance may use incompatible acceptance criteria."
+    clarification_question: "Which measurable quality target or applicable standard defines success?"
+  - id: VAG007
+    type: AMB06
+    dimension: degree
+    phrases: [approximately, about, almost, minimal, maximum possible, as much as possible, normal reading distance]
+    numeric_follow_phrases: [about]
+    missing_criterion: "Permitted tolerance, bound or optimization criterion."
+    explanation: "A degree or approximation term may leave the allowed deviation unspecified."
+    impact: "Different tolerances may result in inconsistent tests."
+    clarification_question: "What tolerance, bound or optimization criterion is acceptable?"
+
+  - id: REF001
+    type: AMB04
+    dimension: personal_pronoun
+    phrases: [it, they, them, he, she, him, her, we, us]
+    skip_dummy_it: true
+    missing_criterion: null
+    explanation: "A pronoun can require an explicit antecedent; the presence of a pronoun alone does not establish multiple plausible referents."
+    impact: "The responsible actor, object or action target may be misunderstood."
+    clarification_question: "Which person, component, object or group does the pronoun refer to?"
+  - id: REF002
+    type: AMB04
+    dimension: possessive_pronoun
+    phrases: [its, their, theirs, his, hers, our, ours]
+    missing_criterion: null
+    explanation: "Possessive wording may leave the owner or associated entity unclear."
+    impact: "Ownership, permissions or responsibility may be attributed to the wrong entity."
+    clarification_question: "Which entity owns or is associated with the referenced item?"
+  - id: REF003
+    type: AMB04
+    dimension: demonstrative_reference
+    phrases: [this, these, those]
+    missing_criterion: null
+    explanation: "A demonstrative can refer to a local noun phrase or an earlier statement; context is needed to verify the intended referent."
+    impact: "Implementation may apply a condition or action to the wrong entity or statement."
+    clarification_question: "Which explicitly named item or earlier statement does this expression identify?"
+
+  - id: LEX001
+    type: AMB01
+    dimension: lexical_noun_polysemy
+    phrases: [balance, port, channel, record, file, key, address, terminal, account, case, window, table, field, driver, process, route, state, service, thread, charge, control, current, line, operation, application, access]
+    allowed_pos: [n]
+    min_senses: 2
+    missing_criterion: null
+    explanation: "This noun has more than one dictionary sense for its tagged part of speech. The intended domain sense requires verification in context."
+    impact: "Different word senses can imply different data entities, interfaces or acceptance criteria."
+    clarification_question: "Which domain-specific meaning is intended here?"
+  - id: LEX002
+    type: AMB01
+    dimension: lexical_verb_polysemy
+    phrases: [charge, record, file, address, process, route, control, execute, run, release, resolve, clear, apply, handle]
+    allowed_pos: [v]
+    min_senses: 2
+    missing_criterion: null
+    explanation: "This verb has more than one dictionary sense for its tagged part of speech. Context may select one action."
+    impact: "Different action meanings may imply different implementation behavior."
+    clarification_question: "Which specific action does this verb describe?"
+
+  - id: SYN001
+    type: AMB02
+    dimension: trailing_coordination_modifier
+    phrases: [and, or]
+    pattern: coordination_trailing
+    missing_criterion: null
+    explanation: "A modifier follows coordinated noun phrases. It may modify only the nearer noun phrase or the coordinated group."
+    impact: "Different interpretations may select different recipients, objects or conditions."
+    clarification_question: "Does the trailing modifier apply to both coordinated entities or only the second?"
+  - id: SYN002
+    type: AMB02
+    dimension: leading_coordination_modifier
+    phrases: [and, or]
+    pattern: coordination_leading
+    missing_criterion: null
+    explanation: "An adjective precedes coordinated noun phrases. It may describe only the first noun phrase or both."
+    impact: "The same requirement may include or exclude different users or objects."
+    clarification_question: "Does the leading adjective describe only the first entity or both?"
+  - id: SYN003
+    type: AMB02
+    dimension: prepositional_attachment
+    phrases: [with]
+    pattern: verb_object_pp
+    missing_criterion: null
+    explanation: "A with-phrase follows a verb and noun phrase. It may describe the object or specify how the action is performed."
+    impact: "The required object properties or implementation mechanism may differ."
+    clarification_question: "Does the with-phrase describe the object or the means of performing the action?"
+
+  - id: SEM001
+    type: AMB03
+    dimension: quantifier_scope
+    phrases: [each, every]
+    pattern: distributive_indefinite
+    missing_criterion: null
+    explanation: "A distributive quantifier is followed by an indefinite noun expression. The required entity may be shared or separately assigned."
+    impact: "The cardinality of relationships and required data objects may differ."
+    clarification_question: "Is one common entity shared across all instances, or must each instance have its own?"
+    interpretation_hypotheses: ["One common entity may serve all quantified instances.", "Each quantified instance may require its own entity."]
+  - id: SEM002
+    type: AMB03
+    dimension: negation_scope
+    phrases: [not, never]
+    pattern: negation_coordination
+    missing_criterion: null
+    explanation: "A negation occurs before a coordinated expression. Its logical scope over the individual conditions or combined expression needs verification."
+    impact: "Different negation scopes may produce different permission or validation behavior."
+    clarification_question: "Which individual conditions or combined condition are negated?"
+    interpretation_hypotheses: ["The negation may apply to the first coordinated element only.", "The negation may apply to the combined coordinated expression."]
+  - id: SEM003
+    type: AMB03
+    dimension: logical_scope
+    phrases: [and, or]
+    pattern: mixed_connectives
+    missing_criterion: null
+    explanation: "Both AND and OR occur within a bounded clause without explicit parenthesized grouping. Logical precedence may need clarification."
+    impact: "Different grouping can change eligibility, trigger conditions or test cases."
+    clarification_question: "Which conditions must be grouped together, and what is the intended Boolean expression?"
+    interpretation_hypotheses: ["Evaluate the conjunction before the disjunction.", "Evaluate the disjunction before the conjunction."]
+  - id: PRA001
+    type: AMB05
+    dimension: contextual_calendar
+    phrases: [business hours, working hours, office hours, working days, business days, local time, holiday calendar]
+    pattern: context_phrase
+    missing_criterion: null
+    explanation: "A calendar or time convention may depend on the relevant organization, region or user role."
+    impact: "Schedules and deadline calculations may vary across contexts."
+    clarification_question: "Which organization, region, time zone and calendar define this convention?"
+    interpretation_hypotheses: ["The service provider's calendar or local convention applies.", "The customer's or user's calendar or local convention applies."]
+  - id: PRA002
+    type: AMB05
+    dimension: contextual_condition
+    phrases: [as required, if required, as needed, when necessary, if necessary, where applicable, when applicable, under normal operating conditions, in an emergency]
+    pattern: context_phrase
+    missing_criterion: null
+    explanation: "A contextual trigger may depend on an unstated operational assumption or authority."
+    impact: "Stakeholders may implement different triggering conditions or assign responsibility differently."
+    clarification_question: "Under which operational circumstances does this action apply, and who decides?"
+    interpretation_hypotheses: ["The condition may be determined by a predefined operational rule.", "The condition may be determined by an authorized actor in the situation."]
+  - id: PRA003
+    type: AMB05
+    dimension: external_convention
+    phrases: [applicable law, applicable regulations, local regulations, standard practice, company policy, as agreed, industry standards]
+    pattern: context_phrase
+    missing_criterion: null
+    explanation: "A reference to a convention or agreement may depend on an unstated jurisdiction, organization or version."
+    impact: "Different applicable conventions may yield different implementation or compliance expectations."
+    clarification_question: "Which jurisdiction, policy, agreement or standards version applies to this requirement?"
+    interpretation_hypotheses: ["The convention applicable to the service provider may govern.", "A convention applicable to the customer or deployment location may govern."]
