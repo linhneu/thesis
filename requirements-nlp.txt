@@ -1,0 +1,2 @@
+# Optional dependencies for AMB01 (not required by AMB04/AMB06).
+nltk==3.10.4
