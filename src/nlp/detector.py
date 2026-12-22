@@ -4,17 +4,19 @@ import yaml
 
 from .vagueness import VaguenessDetector
 from .referential import ReferentialDetector
+from .lexical import LexicalDetector
 
 CONFIG_DIR = Path(__file__).resolve().parents[2] / "configs"
-DEFAULT_RULES = CONFIG_DIR / "ambiguity_rules_v02.yaml"
+DEFAULT_RULES = CONFIG_DIR / "ambiguity_rules_v03.yaml"
+V02_RULES = CONFIG_DIR / "ambiguity_rules_v02.yaml"
 LEGACY_RULES = CONFIG_DIR / "ambiguity_rules.yaml"
-SUPPORTED_TYPES = ("AMB04", "AMB06")
+SUPPORTED_TYPES = ("AMB01", "AMB04", "AMB06")
 REQUIRED_FIELDS = {"id", "type", "dimension", "phrases", "explanation",
                    "missing_criterion", "impact", "clarification_question"}
 
 
 class RuleBasedDetector:
-    def __init__(self, rules_path=DEFAULT_RULES, types=None):
+    def __init__(self, rules_path=DEFAULT_RULES, types=None, lexical_backend=None):
         with Path(rules_path).open(encoding="utf-8") as file:
             config = yaml.safe_load(file)
         if (not isinstance(config, dict) or not isinstance(config.get("version"), str)
@@ -34,11 +36,19 @@ class RuleBasedDetector:
             criterion = rule["missing_criterion"]
             if rule["type"] == "AMB06" and (not isinstance(criterion, str) or not criterion.strip()):
                 raise ValueError("AMB06 needs a missing criterion")
-            if rule["type"] == "AMB04" and criterion is not None:
-                raise ValueError("AMB04 missing_criterion must be null")
+            if rule["type"] in {"AMB01", "AMB04"} and criterion is not None:
+                raise ValueError("AMB01/AMB04 missing_criterion must be null")
             if (not isinstance(rule["phrases"], list) or not rule["phrases"]
                     or any(not isinstance(p, str) or not p.strip() for p in rule["phrases"])):
                 raise ValueError("Rule phrases must be a nonempty list of nonempty strings")
+            if rule["type"] == "AMB01":
+                pos = rule.get("allowed_pos")
+                minimum = rule.get("min_senses")
+                if (not isinstance(pos, list) or not pos
+                        or any(p not in ("n", "v", "a", "r") for p in pos)
+                        or type(minimum) is not int or minimum < 2
+                        or any(not p.isalpha() or p != p.casefold() for p in rule["phrases"])):
+                    raise ValueError("AMB01 requires lowercase lemmas, allowed POS, min_senses >= 2")
             guard = rule.get("numeric_follow_phrases", [])
             if not isinstance(guard, list) or any(not isinstance(p, str) or p not in rule["phrases"] for p in guard):
                 raise ValueError("numeric_follow_phrases must be a subset of phrases")
@@ -54,6 +64,11 @@ class RuleBasedDetector:
             "AMB06": VaguenessDetector(r for r in config["rules"] if r["type"] == "AMB06"),
             "AMB04": ReferentialDetector(r for r in config["rules"] if r["type"] == "AMB04"),
         }
+        self.backend_metadata = {}
+        if "AMB01" in self.types:
+            lexical = LexicalDetector((r for r in config["rules"] if r["type"] == "AMB01"), backend=lexical_backend)
+            self.detectors["AMB01"] = lexical
+            self.backend_metadata = dict(lexical.backend.metadata)
 
     def detect(self, requirement_id: str, requirement_text: str) -> dict:
         if not isinstance(requirement_id, str) or not requirement_id.strip():
