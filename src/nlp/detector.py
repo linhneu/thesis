@@ -1,16 +1,20 @@
-"""Load versioned rules and expose a reusable candidate detection interface."""
+"""Load versioned rules and expose a reusable multi-type candidate detector."""
 from pathlib import Path
 import yaml
 
 from .vagueness import VaguenessDetector
+from .referential import ReferentialDetector
 
-DEFAULT_RULES = Path(__file__).resolve().parents[2] / "configs" / "ambiguity_rules.yaml"
+CONFIG_DIR = Path(__file__).resolve().parents[2] / "configs"
+DEFAULT_RULES = CONFIG_DIR / "ambiguity_rules_v02.yaml"
+LEGACY_RULES = CONFIG_DIR / "ambiguity_rules.yaml"
+SUPPORTED_TYPES = ("AMB04", "AMB06")
 REQUIRED_FIELDS = {"id", "type", "dimension", "phrases", "explanation",
                    "missing_criterion", "impact", "clarification_question"}
 
 
 class RuleBasedDetector:
-    def __init__(self, rules_path=DEFAULT_RULES):
+    def __init__(self, rules_path=DEFAULT_RULES, types=None):
         with Path(rules_path).open(encoding="utf-8") as file:
             config = yaml.safe_load(file)
         if (not isinstance(config, dict) or not isinstance(config.get("version"), str)
@@ -22,30 +26,51 @@ class RuleBasedDetector:
             if not isinstance(rule, dict) or not REQUIRED_FIELDS.issubset(rule):
                 raise ValueError("Rule is missing required fields")
             if any(not isinstance(rule[k], str) or not rule[k].strip()
-                   for k in REQUIRED_FIELDS - {"phrases"}):
+                   for k in REQUIRED_FIELDS - {"phrases", "missing_criterion"}):
                 raise ValueError("Rule fields must be nonempty strings")
-            if rule["id"] in seen or rule["type"] != "AMB06":
+            if rule["id"] in seen or rule["type"] not in SUPPORTED_TYPES:
                 raise ValueError("Duplicate ID or unsupported ambiguity type")
             seen.add(rule["id"])
+            criterion = rule["missing_criterion"]
+            if rule["type"] == "AMB06" and (not isinstance(criterion, str) or not criterion.strip()):
+                raise ValueError("AMB06 needs a missing criterion")
+            if rule["type"] == "AMB04" and criterion is not None:
+                raise ValueError("AMB04 missing_criterion must be null")
             if (not isinstance(rule["phrases"], list) or not rule["phrases"]
                     or any(not isinstance(p, str) or not p.strip() for p in rule["phrases"])):
                 raise ValueError("Rule phrases must be a nonempty list of nonempty strings")
+            guard = rule.get("numeric_follow_phrases", [])
+            if not isinstance(guard, list) or any(not isinstance(p, str) or p not in rule["phrases"] for p in guard):
+                raise ValueError("numeric_follow_phrases must be a subset of phrases")
+            if "skip_dummy_it" in rule and not isinstance(rule["skip_dummy_it"], bool):
+                raise ValueError("skip_dummy_it must be boolean")
         self.version = config["version"]
-        self.vagueness = VaguenessDetector(config["rules"])
+        available = {r["type"] for r in config["rules"]}
+        requested = available if types is None else set(types)
+        if not requested or not requested.issubset(available):
+            raise ValueError(f"Selected types must be available in rules: {sorted(available)}")
+        self.types = tuple(t for t in SUPPORTED_TYPES if t in requested)
+        self.detectors = {
+            "AMB06": VaguenessDetector(r for r in config["rules"] if r["type"] == "AMB06"),
+            "AMB04": ReferentialDetector(r for r in config["rules"] if r["type"] == "AMB04"),
+        }
 
     def detect(self, requirement_id: str, requirement_text: str) -> dict:
         if not isinstance(requirement_id, str) or not requirement_id.strip():
             raise ValueError("requirement_id must be a nonempty string")
         if not isinstance(requirement_text, str):
             raise TypeError("requirement_text must be a string")
-        candidates = self.vagueness.detect(requirement_text)
+        candidates = sorted(
+            (candidate for t in self.types for candidate in self.detectors[t].detect(requirement_text)),
+            key=lambda h: (h.span_start, h.span_end, h.ambiguity_type, h.rule_id),
+        )
         status = "CANDIDATE_FOUND" if candidates else "NO_SIGNAL" if requirement_text.strip() else "EMPTY_TEXT"
         return {
             "requirement_id": requirement_id,
             "requirement_text": requirement_text,
             "method": "RULE_BASED",
             "rules_version": self.version,
-            "evaluated_types": ["AMB06"],
+            "evaluated_types": list(self.types),
             "candidate_status": status,
             "rule_prediction": int(bool(candidates)) if requirement_text.strip() else None,
             "candidates": [candidate.to_dict() for candidate in candidates],
