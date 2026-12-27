@@ -1,4 +1,4 @@
-"""Run hybrid v1.0 with the same sampling/checkpoint/export code as LLM-only."""
+"""Run versioned hybrid with the same sampling/checkpoint/export code as LLM-only."""
 import argparse
 import json
 from pathlib import Path
@@ -6,7 +6,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from src.hybrid.detector import HybridDetector, MODEL
+from src.hybrid.detector import HybridDetector, MODEL, VERSION, VERSIONS
 from scripts.run_llm import run_workbook
 
 
@@ -17,13 +17,14 @@ def main():
     mode.add_argument("--input", type=Path)
     parser.add_argument("--id", default="DEMO-001")
     parser.add_argument("--model", default=MODEL)
+    parser.add_argument("--version", choices=VERSIONS, default=VERSION)
     parser.add_argument("--sheet", default="Requirements")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--limit", type=int, default=50)
     parser.add_argument("--seed", type=int, default=123)
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
-    d = HybridDetector(args.model)
+    d = HybridDetector(args.model, version=args.version)
     if args.text is not None:
         d.check_server()
         print(json.dumps(d.detect(args.id, args.text), indent=2, ensure_ascii=False))
