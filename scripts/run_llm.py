@@ -10,7 +10,7 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from src.llm.detector import LLMDetector, MODEL, digest
+from src.llm.detector import LLMDetector, MODEL, VERSION, VERSIONS, digest
 
 TYPES = [f"AMB{i:02}" for i in range(1, 7)]
 
@@ -127,13 +127,14 @@ def main():
     mode.add_argument("--input", type=Path)
     parser.add_argument("--id", default="DEMO-001")
     parser.add_argument("--model", default=MODEL)
+    parser.add_argument("--version", choices=VERSIONS, default=VERSION)
     parser.add_argument("--sheet", default="Requirements")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--limit", type=int, default=10, help="0=all; default=10")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
-    detector = LLMDetector(args.model)
+    detector = LLMDetector(args.model, version=args.version)
     if args.text is not None:
         detector.check_server()
         print(json.dumps(detector.detect(args.id, args.text), ensure_ascii=False, indent=2))
