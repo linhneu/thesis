@@ -5,7 +5,7 @@ from collections import defaultdict, deque
 from src.llm.detector import OPTIONS
 
 
-def candidate_evidence(candidates, text, rid, system):
+def candidate_evidence(candidates, text, rid, system, include_senses=True):
     """All candidates are retained locally; only selected hints enter the prompt."""
     groups = defaultdict(deque)
     complete = []
@@ -20,7 +20,7 @@ def candidate_evidence(candidates, text, rid, system):
         compact = {"id": cid, "type": h["ambiguity_type"], "rule": h["rule_id"],
                    "span": h["span"], "start": start, "end": end}
         # Keep compact hypotheses, not long generic rule explanations.
-        if h.get("wordnet_senses"):
+        if include_senses and h.get("wordnet_senses"):
             compact["senses"] = [s["definition"][:100] for s in h["wordnet_senses"][:2]]
         groups[h["ambiguity_type"]].append(compact)
     payload = {"requirement_id": rid, "requirement_text": text, "rule_candidates": []}
