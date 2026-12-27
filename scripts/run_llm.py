@@ -19,7 +19,7 @@ def export_workbook(rows, meta, output):
     predictions, issues = [], []
     for r in rows:
         a = r["annotation"] or {}
-        p = {k: v for k, v in r.items() if k not in ("annotation", "repairs", "rule_candidates", "evidence_links", "candidate_reviews")}
+        p = {k: v for k, v in r.items() if k not in ("annotation", "repairs", "rule_candidates", "evidence_links", "candidate_reviews", "stage1_proposal_transitions")}
         p.update(method=meta["method"], ambiguity_label=a.get("ambiguity_label"),
                  ambiguity_types=",".join(a.get("ambiguity_types", [])),
                  review_note=a.get("review_note"), review_status=a.get("review_status"),
@@ -54,6 +54,15 @@ def export_workbook(rows, meta, output):
             stats[f"review_{state}_records"] = sum(
                 r.get("review_consistency", "UNAVAILABLE") == state for r in rows)
         stats["review_conflict_candidates"] = sum(r.get("review_conflict_count") or 0 for r in rows)
+    if meta["method"] == "HYBRID" and meta["version"] == "2.0":
+        stats["stage1_proposals"] = sum(r["stage1_proposal_count"] for r in rows)
+        stats["stage2_supplied_proposals"] = sum(r["stage2_supplied_proposal_count"] for r in rows)
+        stats["stage1_unavailable_records"] = sum(r["stage1_status"] != "OK" for r in rows)
+        stats["stage2_elapsed_seconds"] = sum(r["elapsed_seconds"] for r in rows)
+        stats["combined_elapsed_seconds"] = sum(r["combined_elapsed_seconds"] for r in rows)
+        for state in ("SAME_TYPE_OVERLAP","NO_SAME_TYPE_OVERLAP","NEW_NO_STAGE1_OVERLAP","NOT_SUPPLIED","UNAVAILABLE"):
+            stats[f"transition_{state}"] = sum(p["transition"]==state for r in rows
+                                               for p in r["stage1_proposal_transitions"])
     # Preserve complete raw output in JSONL. Excel has a hard 32767-char cell limit.
     tmp = output.with_name(output.stem + ".tmp.xlsx")
     issue_cols = ["requirement_id", "type", "span", "span_start", "span_end", "explanation",
@@ -91,6 +100,12 @@ def export_workbook(rows, meta, output):
                 frames["Candidate_Reviews"] = pd.DataFrame(review_rows, columns=[
                     "requirement_id", "candidate_id", "type", "span", "verdict", "reason"] +
                     (["consistency"] if meta["version"] == "1.2" else []))
+            if meta["version"] == "2.0":
+                transition_rows = [encode({"requirement_id":r["requirement_id"], **p})
+                                   for r in rows for p in r["stage1_proposal_transitions"]]
+                frames["Verification_Transitions"] = pd.DataFrame(transition_rows,columns=[
+                    "requirement_id","stage1_issue_id","type","span","span_start","span_end",
+                    "supplied_to_verifier","transition","stage2_issue_ids"])
         for name, df in frames.items():
             df = df.map(lambda x: "".join(c if c not in "\x00\x01\x02\x03\x04\x05\x06\x07\x08\x0b\x0c\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f" else f"\\u{ord(c):04x}" for c in x) if isinstance(x, str) else x)
             df.to_excel(writer, sheet_name=name, index=False)
