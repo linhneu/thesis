@@ -10,8 +10,8 @@ from src.llm.detector import LLMDetector, MODEL, ROOT, digest, request_json, ISO
 from src.nlp.detector import RuleBasedDetector, DEFAULT_RULES
 from .evidence_builder import candidate_evidence, link_evidence
 
-VERSION = "1.1"
-VERSIONS = ("1.0", "1.1")
+VERSION = "1.2"
+VERSIONS = ("1.0", "1.1", "1.2")
 REVIEW_STATES = ("ACCEPT", "REJECT", "UNCERTAIN")
 
 
@@ -32,7 +32,7 @@ class HybridDetector(LLMDetector):
                              evidence_policy="round_robin_types_max_1800_bytes",
                              evidence_link_policy="supplied_same_type_or_other_type_span_overlap",
                              gating="NONE")
-        if version == "1.1":
+        if version in ("1.1", "1.2"):
             self.generation_schema = copy.deepcopy(self.generation_schema)
             self.generation_schema["properties"]["candidate_reviews"] = {
                 "type": "array",
@@ -47,7 +47,9 @@ class HybridDetector(LLMDetector):
             self.metadata.update(
                 generation_schema_sha256=digest(json.dumps(self.generation_schema, sort_keys=True)),
                 evidence_policy="round_robin_types_max_1800_bytes_no_wordnet_definitions",
-                review_policy="one_pass_all_supplied_ids_and_same_type_overlap_consistency",
+                review_policy=("one_pass_all_supplied_ids_and_same_type_overlap_consistency"
+                               if version == "1.1" else
+                               "one_pass_all_supplied_ids_report_overlap_conflicts"),
             )
 
     def _decode_generated(self, result, user_data):
@@ -71,10 +73,14 @@ class HybridDetector(LLMDetector):
             if not review["reason"].strip():
                 raise ValueError("Candidate review reason must not be blank")
             c = supplied[review["candidate_id"]]
-            matched = any(i["type"] == c["type"] and i["span_start"] < c["end"]
-                          and c["start"] < i["span_end"] for i in result["issues"])
-            if (review["verdict"] == "ACCEPT") != matched:
+            matched = self._same_type_overlap(result, c["type"], c["start"], c["end"])
+            if self.hybrid_version == "1.1" and (review["verdict"] == "ACCEPT") != matched:
                 raise ValueError("Candidate review conflicts with final same-type issue overlap")
+
+    @staticmethod
+    def _same_type_overlap(annotation, typ, start, end):
+        return any(i["type"] == typ and i["span_start"] < end
+                   and start < i["span_end"] for i in annotation["issues"])
 
     def detect(self, rid, text):
         start = time.perf_counter()
@@ -89,16 +95,36 @@ class HybridDetector(LLMDetector):
                     "error": f"{type(exc).__name__}: {exc}", "rule_candidates": [],
                     "evidence_links": [], "rule_candidate_count": None,
                     "supplied_candidate_count": None,
+                    **({"review_consistency": "UNAVAILABLE", "review_conflict_count": None}
+                       if self.hybrid_version == "1.2" else {}),
                     "elapsed_seconds": round(time.perf_counter() - start, 3)}
         rule_seconds = time.perf_counter() - start
         result = self._detect(rid, text, payload)
-        if self.hybrid_version == "1.1":
+        if self.hybrid_version in ("1.1", "1.2"):
             reviews = {r["candidate_id"]: r for r in result.get("candidate_reviews", [])}
             for candidate in candidates:
                 review = reviews.get(candidate["candidate_id"])
                 candidate["review_status"] = (review["verdict"] if review else
                     "UNAVAILABLE" if candidate["supplied_to_llm"] else "NOT_SUPPLIED")
                 candidate["review_reason"] = review["reason"] if review else None
+                if self.hybrid_version == "1.2":
+                    if review is None:
+                        candidate["review_consistency"] = (
+                            "UNAVAILABLE" if candidate["supplied_to_llm"] else "NOT_SUPPLIED")
+                    else:
+                        hint = candidate["prompt_hint"]
+                        matched = self._same_type_overlap(result["annotation"], hint["type"],
+                                                          hint["start"], hint["end"])
+                        candidate["review_consistency"] = (
+                            "CONSISTENT" if (review["verdict"] == "ACCEPT") == matched
+                            else "CONFLICT")
+            if self.hybrid_version == "1.2":
+                conflicts = sum(c["review_consistency"] == "CONFLICT" for c in candidates)
+                result["review_conflict_count"] = conflicts if result["status"] == "OK" else None
+                result["review_consistency"] = (
+                    "UNAVAILABLE" if result["status"] != "OK" else
+                    "CONFLICT" if conflicts else
+                    "CONSISTENT" if payload["rule_candidates"] else "NOT_APPLICABLE")
         result.update(rule_candidates=candidates,
                       evidence_links=list(link_evidence(candidates, result["annotation"])),
                       rule_candidate_count=len(candidates),

@@ -27,7 +27,7 @@ class TestV11(unittest.TestCase):
         hits = [cue()]
         hits[0]["wordnet_senses"] = [{"definition": "a dictionary meaning"}]
         calls = []
-        d = HybridDetector(rule_detector=FakeRules(hits), transport=fake_llm(answer(), calls))
+        d = HybridDetector(version="1.1", rule_detector=FakeRules(hits), transport=fake_llm(answer(), calls))
         r = d.detect(ID, TEXT)
         self.assertEqual(r["status"], "OK", r["error"])
         self.assertEqual(r["rule_candidates"][0]["review_status"], "ACCEPT")
@@ -37,13 +37,13 @@ class TestV11(unittest.TestCase):
 
     def test_reject_or_uncertain_can_be_negative(self):
         for verdict in ("REJECT", "UNCERTAIN"):
-            d = HybridDetector(rule_detector=FakeRules([cue()]), transport=fake_llm(answer(verdict, False), []))
+            d = HybridDetector(version="1.1", rule_detector=FakeRules([cue()]), transport=fake_llm(answer(verdict, False), []))
             r = d.detect(ID, TEXT)
             self.assertEqual(r["status"], "OK", r["error"])
             self.assertEqual(r["rule_candidates"][0]["review_status"], verdict)
 
     def test_reject_wrong_type_still_find_other_issue(self):
-        d = HybridDetector(rule_detector=FakeRules([cue(typ="AMB01")]),
+        d = HybridDetector(version="1.1", rule_detector=FakeRules([cue(typ="AMB01")]),
                            transport=fake_llm(answer("REJECT"), []))
         r = d.detect(ID, TEXT)
         self.assertEqual(r["status"], "OK", r["error"])
@@ -53,7 +53,7 @@ class TestV11(unittest.TestCase):
         a = reduced()
         a["candidate_reviews"] = []
         calls = []
-        d = HybridDetector(rule_detector=FakeRules([]), transport=fake_llm(a, calls))
+        d = HybridDetector(version="1.1", rule_detector=FakeRules([]), transport=fake_llm(a, calls))
         r = d.detect(ID, TEXT)
         self.assertEqual(r["status"], "OK")
         self.assertEqual(r["annotation"]["ambiguity_label"], 1)
@@ -65,7 +65,7 @@ class TestV11(unittest.TestCase):
         a = answer(); a["candidate_reviews"] *= 2; invalid.append(a)
         a = answer(); a["candidate_reviews"][0]["reason"] = " "; invalid.append(a)
         for a in invalid:
-            r = HybridDetector(rule_detector=FakeRules([cue()]), transport=fake_llm(a, [])).detect(ID, TEXT)
+            r = HybridDetector(version="1.1", rule_detector=FakeRules([cue()]), transport=fake_llm(a, [])).detect(ID, TEXT)
             self.assertEqual(r["status"], "INVALID_OUTPUT")
             self.assertIsNone(r["annotation"])
             self.assertEqual(r["rule_candidates"][0]["review_status"], "UNAVAILABLE")
@@ -76,7 +76,7 @@ class TestV11(unittest.TestCase):
             inp, out = root / "input.xlsx", root / "output.xlsx"
             pd.DataFrame([{"requirement_id": ID, "requirement_text": TEXT}]).to_excel(
                 inp, sheet_name="Requirements", index=False)
-            d = HybridDetector(rule_detector=FakeRules([cue()]), transport=fake_llm(answer(), []))
+            d = HybridDetector(version="1.1", rule_detector=FakeRules([cue()]), transport=fake_llm(answer(), []))
             with patch("scripts.run_llm.ROOT", root):
                 stats = run_workbook(d, inp, out)
             self.assertEqual(stats["candidate_ACCEPT"], 1)

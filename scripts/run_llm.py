@@ -45,10 +45,15 @@ def export_workbook(rows, meta, output):
             stats[f"total_{key}"] = sum(r.get(key) or 0 for r in rows)
         for status in ("SAME_TYPE_OVERLAP", "OTHER_TYPE_OVERLAP", "NO_SUPPLIED_OVERLAP"):
             stats[f"issue_{status}"] = sum(l["link_status"] == status for r in rows for l in r.get("evidence_links", []))
-    if meta["method"] == "HYBRID" and meta["version"] == "1.1":
+    if meta["method"] == "HYBRID" and meta["version"] in ("1.1", "1.2"):
         for verdict in ("ACCEPT", "REJECT", "UNCERTAIN", "UNAVAILABLE", "NOT_SUPPLIED"):
             stats[f"candidate_{verdict}"] = sum(c.get("review_status") == verdict
                 for r in rows for c in r.get("rule_candidates", []))
+    if meta["method"] == "HYBRID" and meta["version"] == "1.2":
+        for state in ("CONSISTENT", "CONFLICT", "NOT_APPLICABLE", "UNAVAILABLE"):
+            stats[f"review_{state}_records"] = sum(
+                r.get("review_consistency", "UNAVAILABLE") == state for r in rows)
+        stats["review_conflict_candidates"] = sum(r.get("review_conflict_count") or 0 for r in rows)
     # Preserve complete raw output in JSONL. Excel has a hard 32767-char cell limit.
     tmp = output.with_name(output.stem + ".tmp.xlsx")
     issue_cols = ["requirement_id", "type", "span", "span_start", "span_end", "explanation",
@@ -76,13 +81,16 @@ def export_workbook(rows, meta, output):
                 columns=["requirement_id", "candidate_id", "ambiguity_type", "span", "supplied_to_llm"])
             frames["Evidence_Links"] = pd.DataFrame(link_rows) if link_rows else pd.DataFrame(
                 columns=["requirement_id", "issue_id", "type", "span", "link_status"])
-            if meta["version"] == "1.1":
+            if meta["version"] in ("1.1", "1.2"):
                 review_rows = [{"requirement_id": r["requirement_id"], "candidate_id": c["candidate_id"],
                                 "type": c["ambiguity_type"], "span": c["span"],
-                                "verdict": c.get("review_status"), "reason": c.get("review_reason")}
+                                "verdict": c.get("review_status"), "reason": c.get("review_reason"),
+                                **({"consistency": c.get("review_consistency")}
+                                   if meta["version"] == "1.2" else {})}
                                for r in rows for c in r.get("rule_candidates", [])]
                 frames["Candidate_Reviews"] = pd.DataFrame(review_rows, columns=[
-                    "requirement_id", "candidate_id", "type", "span", "verdict", "reason"])
+                    "requirement_id", "candidate_id", "type", "span", "verdict", "reason"] +
+                    (["consistency"] if meta["version"] == "1.2" else []))
         for name, df in frames.items():
             df = df.map(lambda x: "".join(c if c not in "\x00\x01\x02\x03\x04\x05\x06\x07\x08\x0b\x0c\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f" else f"\\u{ord(c):04x}" for c in x) if isinstance(x, str) else x)
             df.to_excel(writer, sheet_name=name, index=False)
