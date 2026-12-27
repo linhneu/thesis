@@ -146,16 +146,22 @@ class LLMDetector:
                 return row
             row["status"] = "INVALID_OUTPUT"
             result = json.loads(row["raw_response"])
-            if self.version == "0.2":
-                # Reject any unexpected fields before enriching; do not silently
-                # overwrite invented context or change any substantive prediction.
-                Draft202012Validator(self.generation_schema).validate(result)
-                for issue in result["issues"]:
-                    issue.update(copy.deepcopy(ISOLATED_FIELDS))
+            result, extras = self._decode_generated(result, user_data)
             row["repairs"] = validate_annotation(result, self.schema, rid, text)
-            row.update(status="OK", annotation=result)
+            self._validate_extras(result, extras, user_data)
+            row.update(status="OK", annotation=result, **extras)
         except Exception as exc:
             row["error"] = f"{type(exc).__name__}: {exc}"
         finally:
             row["elapsed_seconds"] = round(time.perf_counter() - start, 3)
         return row
+
+    def _decode_generated(self, result, user_data):
+        if self.version == "0.2":
+            Draft202012Validator(self.generation_schema).validate(result)
+            for issue in result["issues"]:
+                issue.update(copy.deepcopy(ISOLATED_FIELDS))
+        return result, {}
+
+    def _validate_extras(self, result, extras, user_data):
+        """Subclass extension point; baseline has no extra output."""
