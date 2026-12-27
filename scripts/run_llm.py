@@ -19,16 +19,17 @@ def export_workbook(rows, meta, output):
     predictions, issues = [], []
     for r in rows:
         a = r["annotation"] or {}
-        p = {k: v for k, v in r.items() if k not in ("annotation", "repairs")}
-        p.update(method="LLM_ONLY", ambiguity_label=a.get("ambiguity_label"),
+        p = {k: v for k, v in r.items() if k not in ("annotation", "repairs", "rule_candidates", "evidence_links")}
+        p.update(method=meta["method"], ambiguity_label=a.get("ambiguity_label"),
                  ambiguity_types=",".join(a.get("ambiguity_types", [])),
                  review_note=a.get("review_note"), review_status=a.get("review_status"),
                  offset_repairs=json.dumps(r["repairs"], ensure_ascii=False))
         for t in TYPES:
             p[t] = int(t in a["ambiguity_types"]) if a.get("ambiguity_label") in (0, 1) else None
         predictions.append(p)
-        for issue in a.get("issues", []):
-            issues.append({"requirement_id": r["requirement_id"], **{
+        for issue_number, issue in enumerate(a.get("issues", []), 1):
+            link_id = {"issue_id": f"I{issue_number:03d}"} if meta["method"] == "HYBRID" else {}
+            issues.append({"requirement_id": r["requirement_id"], **link_id, **{
                 k: json.dumps(v, ensure_ascii=False) if isinstance(v, (list, dict)) else v
                 for k, v in issue.items()}})
     stats = {"total_selected": meta["total_selected"], "total_processed": len(rows),
@@ -39,17 +40,38 @@ def export_workbook(rows, meta, output):
         stats[f"status_{status}"] = sum(r["status"] == status for r in rows)
     for t in TYPES:
         stats[f"{t}_records"] = sum(t in (r["annotation"] or {}).get("ambiguity_types", []) for r in rows)
+    if meta["method"] == "HYBRID":
+        for key in ("rule_candidate_count", "supplied_candidate_count", "omitted_candidate_count"):
+            stats[f"total_{key}"] = sum(r.get(key) or 0 for r in rows)
+        for status in ("SAME_TYPE_OVERLAP", "OTHER_TYPE_OVERLAP", "NO_SUPPLIED_OVERLAP"):
+            stats[f"issue_{status}"] = sum(l["link_status"] == status for r in rows for l in r.get("evidence_links", []))
     # Preserve complete raw output in JSONL. Excel has a hard 32767-char cell limit.
     tmp = output.with_name(output.stem + ".tmp.xlsx")
     issue_cols = ["requirement_id", "type", "span", "span_start", "span_end", "explanation",
                   "interpretations", "missing_criterion", "impact", "context_evidence",
                   "resolution_status", "resolved_meaning"]
+    if meta["method"] == "HYBRID":
+        issue_cols.insert(1, "issue_id")
     with pd.ExcelWriter(tmp, engine="openpyxl") as writer:
         frames = {"Predictions": pd.DataFrame(predictions),
                   "Issues": pd.DataFrame(issues, columns=issue_cols),
                   "Statistics": pd.DataFrame(stats.items(), columns=["metric", "value"]),
                   "Run_Config": pd.DataFrame([(k, json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else v)
                                               for k, v in meta.items() if k != "selected_ids"], columns=["parameter", "value"])}
+        if meta["method"] == "HYBRID":
+            def encode(row):
+                return {k: json.dumps(v, ensure_ascii=False) if isinstance(v, (list, tuple, dict)) else v
+                        for k, v in row.items()}
+            rule_rows, link_rows = [], []
+            for r in rows:
+                for candidate in r.get("rule_candidates", []):
+                    rule_rows.append(encode({"requirement_id": r["requirement_id"], **candidate}))
+                for link in r.get("evidence_links", []):
+                    link_rows.append(encode({"requirement_id": r["requirement_id"], **link}))
+            frames["Rule_Candidates"] = pd.DataFrame(rule_rows) if rule_rows else pd.DataFrame(
+                columns=["requirement_id", "candidate_id", "ambiguity_type", "span", "supplied_to_llm"])
+            frames["Evidence_Links"] = pd.DataFrame(link_rows) if link_rows else pd.DataFrame(
+                columns=["requirement_id", "issue_id", "type", "span", "link_status"])
         for name, df in frames.items():
             df = df.map(lambda x: "".join(c if c not in "\x00\x01\x02\x03\x04\x05\x06\x07\x08\x0b\x0c\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f" else f"\\u{ord(c):04x}" for c in x) if isinstance(x, str) else x)
             df.to_excel(writer, sheet_name=name, index=False)
