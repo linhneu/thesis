@@ -48,7 +48,7 @@ def fake_llm(answer, calls):
 class TestHybrid(unittest.TestCase):
     def test_same_model_schema_and_options(self):
         calls = []
-        h = HybridDetector(rule_detector=FakeRules([cue()]), transport=fake_llm(reduced(), calls))
+        h = HybridDetector(version="1.0", rule_detector=FakeRules([cue()]), transport=fake_llm(reduced(), calls))
         b = LLMDetector()
         self.assertEqual(h.generation_schema, b.generation_schema)
         self.assertEqual(h.metadata["options"], b.metadata["options"])
@@ -63,7 +63,7 @@ class TestHybrid(unittest.TestCase):
 
     def test_no_candidates_still_calls_llm(self):
         calls = []
-        d = HybridDetector(rule_detector=FakeRules([]), transport=fake_llm(reduced(), calls))
+        d = HybridDetector(version="1.0", rule_detector=FakeRules([]), transport=fake_llm(reduced(), calls))
         r = d.detect(ID, TEXT)
         self.assertEqual(len(calls), 1)
         self.assertEqual(r["annotation"]["ambiguity_label"], 1)
@@ -72,19 +72,19 @@ class TestHybrid(unittest.TestCase):
     def test_candidate_not_forced_positive(self):
         a = reduced()
         a.update(ambiguity_label=0, ambiguity_types=[], issues=[])
-        d = HybridDetector(rule_detector=FakeRules([cue()]), transport=fake_llm(a, []))
+        d = HybridDetector(version="1.0", rule_detector=FakeRules([cue()]), transport=fake_llm(a, []))
         r = d.detect(ID, TEXT)
         self.assertEqual(r["annotation"]["ambiguity_label"], 0)
         self.assertEqual(r["evidence_links"], [])
         self.assertEqual(r["rule_candidate_count"], 1)
 
     def test_different_type_link(self):
-        d = HybridDetector(rule_detector=FakeRules([cue(typ="AMB01")]), transport=fake_llm(reduced(), []))
+        d = HybridDetector(version="1.0", rule_detector=FakeRules([cue(typ="AMB01")]), transport=fake_llm(reduced(), []))
         r = d.detect(ID, TEXT)
         self.assertEqual(r["evidence_links"][0]["link_status"], "OTHER_TYPE_OVERLAP")
 
     def test_bound_and_trace(self):
-        d = HybridDetector(rule_detector=FakeRules([]))
+        d = HybridDetector(version="1.0", rule_detector=FakeRules([]))
         hits = [cue() for _ in range(100)]
         payload, complete = candidate_evidence(hits, TEXT, ID, d.system)
         self.assertEqual(len(complete), 100)
@@ -97,7 +97,7 @@ class TestHybrid(unittest.TestCase):
         calls = []
         hit = cue()
         hit["span_start"] = 0
-        d = HybridDetector(rule_detector=FakeRules([hit]), transport=fake_llm(reduced(), calls))
+        d = HybridDetector(version="1.0", rule_detector=FakeRules([hit]), transport=fake_llm(reduced(), calls))
         r = d.detect(ID, TEXT)
         self.assertEqual(r["status"], "RULE_ERROR")
         self.assertEqual(len(calls), 0)
@@ -109,7 +109,7 @@ class TestHybrid(unittest.TestCase):
             pd.DataFrame([{"requirement_id": ID, "requirement_text": TEXT, "gold_label": "secret"}]).to_excel(
                 inp, sheet_name="Requirements", index=False)
             calls = []
-            d = HybridDetector(rule_detector=FakeRules([cue()]), transport=fake_llm(reduced(), calls))
+            d = HybridDetector(version="1.0", rule_detector=FakeRules([cue()]), transport=fake_llm(reduced(), calls))
             with patch("scripts.run_llm.ROOT", root):
                 stats = run_workbook(d, inp, out, limit=50, seed=123)
                 self.assertEqual(run_workbook(d, inp, out, limit=50, seed=123, resume=True), stats)
