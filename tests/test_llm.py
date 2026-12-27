@@ -40,7 +40,7 @@ def fake(result, reason="stop"):
 
 class TestLLM(unittest.TestCase):
     def test_valid_and_repair(self):
-        r = LLMDetector(transport=fake(annotation())).detect(ID, TEXT)
+        r = LLMDetector(version="0.1", transport=fake(annotation())).detect(ID, TEXT)
         self.assertEqual(r["status"], "OK", r["error"])
         self.assertEqual(r["annotation"]["issues"][0]["span_start"], TEXT.index("quickly"))
         self.assertEqual(len(r["repairs"]), 1)
@@ -56,27 +56,27 @@ class TestLLM(unittest.TestCase):
         ):
             a = annotation()
             mutate(a)
-            r = LLMDetector(transport=fake(a)).detect(ID, TEXT)
+            r = LLMDetector(version="0.1", transport=fake(a)).detect(ID, TEXT)
             self.assertEqual(r["status"], "INVALID_OUTPUT")
             self.assertIsNone(r["annotation"])
 
     def test_repeated_span(self):
-        r = LLMDetector(transport=fake(annotation())).detect(ID, TEXT + " quickly")
+        r = LLMDetector(version="0.1", transport=fake(annotation())).detect(ID, TEXT + " quickly")
         self.assertEqual(r["status"], "INVALID_OUTPUT")
 
     def test_truncation(self):
-        r = LLMDetector(transport=fake(annotation(), "length")).detect(ID, TEXT)
+        r = LLMDetector(version="0.1", transport=fake(annotation(), "length")).detect(ID, TEXT)
         self.assertEqual(r["status"], "INCOMPLETE")
         self.assertIsNone(r["annotation"])
 
     def test_uncertain(self):
         a = annotation()
         a.update(ambiguity_label="U", ambiguity_types=[], issues=[], review_note="Need review")
-        r = LLMDetector(transport=fake(a)).detect(ID, TEXT)
+        r = LLMDetector(version="0.1", transport=fake(a)).detect(ID, TEXT)
         self.assertEqual(r["status"], "OK")
 
     def test_too_long(self):
-        r = LLMDetector(transport=fake(annotation())).detect(ID, "x" * 20000)
+        r = LLMDetector(version="0.1", transport=fake(annotation())).detect(ID, "x" * 20000)
         self.assertEqual(r["status"], "INPUT_TOO_LONG")
 
     def test_workbook_resume(self):
@@ -85,7 +85,7 @@ class TestLLM(unittest.TestCase):
             inp, out = root / "input.xlsx", root / "output.xlsx"
             pd.DataFrame([{"requirement_id": ID, "requirement_text": TEXT,
                            "gold_label": "SECRET"}]).to_excel(inp, sheet_name="Requirements", index=False)
-            d = LLMDetector(transport=fake(annotation()))
+            d = LLMDetector(version="0.1", transport=fake(annotation()))
             with patch("scripts.run_llm.ROOT", root):
                 stats = run_workbook(d, inp, out)
                 self.assertEqual(stats["ok"], 1)
