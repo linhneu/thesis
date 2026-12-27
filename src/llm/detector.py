@@ -114,6 +114,9 @@ class LLMDetector:
         self.metadata.update(ollama_version=version, model_digest=match["digest"])
 
     def detect(self, rid, text):
+        return self._detect(rid, text, {"requirement_id": rid, "requirement_text": text})
+
+    def _detect(self, rid, text, user_data):
         row = {"requirement_id": rid, "requirement_text": text, "status": "ERROR",
                "annotation": None, "repairs": [], "raw_response": None, "error": None}
         start = time.perf_counter()
@@ -121,7 +124,7 @@ class LLMDetector:
             if not text.strip():
                 row.update(status="EMPTY_TEXT", error="Empty requirement")
                 return row
-            user = json.dumps({"requirement_id": rid, "requirement_text": text})
+            user = json.dumps(user_data)
             # Conservative byte-length guard: not an exact tokenizer.
             if len((self.system + user).encode("utf-8")) + 256 > OPTIONS["num_ctx"] - OPTIONS["num_predict"]:
                 row.update(status="INPUT_TOO_LONG", error="Conservative context-size guard")
