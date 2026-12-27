@@ -1,4 +1,5 @@
 """Ollama transport and independent validation of the annotation schema."""
+import copy
 import hashlib
 import json
 import time
@@ -10,7 +11,10 @@ from jsonschema import Draft202012Validator
 ROOT = Path(__file__).resolve().parents[2]
 MODEL = "qwen2.5:7b-instruct"
 OPTIONS = {"temperature": 0, "seed": 42, "num_ctx": 12288, "num_predict": 2048}
-VERSION = "0.1"
+VERSION = "0.2"
+VERSIONS = ("0.1", "0.2")
+ISOLATED_FIELDS = {"context_evidence": [], "resolution_status": "NOT_SEARCHED",
+                   "resolved_meaning": None}
 
 
 def digest(value):
@@ -64,7 +68,10 @@ def validate_annotation(result, schema, rid, text):
 
 
 class LLMDetector:
-    def __init__(self, model=MODEL, transport=request_json):
+    def __init__(self, model=MODEL, transport=request_json, version=VERSION):
+        if version not in VERSIONS:
+            raise ValueError(f"Unknown LLM baseline version: {version}")
+        self.version = version
         self.model = model
         self.transport = transport
         schema_text = (ROOT / "configs/annotation_schema.json").read_text()
@@ -75,10 +82,28 @@ class LLMDetector:
         self.system = (prompt + "\n\nGUIDELINE:\n" + guideline +
                        "\nNo context items are provided. All issues must use NOT_SEARCHED, "
                        "empty context_evidence and null resolved_meaning. Explanations in English.")
-        self.metadata = {"method": "LLM_ONLY", "version": VERSION, "model": model,
+        self.generation_schema = self.schema
+        if version == "0.2":
+            # Context has not been supplied; these fields are protocol metadata,
+            # not predictions. Do not ask the model to manufacture them.
+            self.generation_schema = copy.deepcopy(self.schema)
+            issue_schema = self.generation_schema["properties"]["issues"]["items"]
+            for field in ISOLATED_FIELDS:
+                del issue_schema["properties"][field]
+                issue_schema["required"].remove(field)
+            Draft202012Validator.check_schema(self.generation_schema)
+            self.system = ((ROOT / "prompts/annotation_prompt_v02.txt").read_text() +
+                           "\n\nGUIDELINE:\n" + guideline)
+        self.metadata = {"method": "LLM_ONLY", "version": version, "model": model,
                          "options": OPTIONS.copy(), "prompt_sha256": digest(self.system),
                          "schema_sha256": digest(schema_text), "context": "NONE",
                          "offset_policy": "repair_unique_exact_match_only"}
+
+        if version == "0.2":
+            self.metadata.update(
+                generation_schema_sha256=digest(json.dumps(self.generation_schema, sort_keys=True)),
+                context_field_policy="application_constants_after_generation_validation",
+            )
 
     def check_server(self):
         version = self.transport("/api/version")["version"]
@@ -101,7 +126,7 @@ class LLMDetector:
             if len((self.system + user).encode("utf-8")) + 256 > OPTIONS["num_ctx"] - OPTIONS["num_predict"]:
                 row.update(status="INPUT_TOO_LONG", error="Conservative context-size guard")
                 return row
-            payload = {"model": self.model, "stream": False, "format": self.schema,
+            payload = {"model": self.model, "stream": False, "format": self.generation_schema,
                        "options": OPTIONS, "keep_alive": "2m",
                        "messages": [{"role": "system", "content": self.system},
                                     {"role": "user", "content": user}]}
@@ -118,6 +143,12 @@ class LLMDetector:
                 return row
             row["status"] = "INVALID_OUTPUT"
             result = json.loads(row["raw_response"])
+            if self.version == "0.2":
+                # Reject any unexpected fields before enriching; do not silently
+                # overwrite invented context or change any substantive prediction.
+                Draft202012Validator(self.generation_schema).validate(result)
+                for issue in result["issues"]:
+                    issue.update(copy.deepcopy(ISOLATED_FIELDS))
             row["repairs"] = validate_annotation(result, self.schema, rid, text)
             row.update(status="OK", annotation=result)
         except Exception as exc:
