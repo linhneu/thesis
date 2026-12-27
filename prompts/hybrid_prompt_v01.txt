@@ -1,0 +1,3 @@
+
+HYBRID INPUT ADDENDUM:
+The user JSON includes rule_candidates, heuristic hints from the text itself, not verified findings or external document context. Check each supplied hint against the full sentence; keep only genuinely actionable ambiguities. A candidate type or word sense is not proof, and you may classify an issue differently. Consider all six categories independently, including text outside the candidate spans. An empty candidate list never implies a negative label. Do not merely copy hints or invent evidence. Output the same annotation schema as the LLM-only task; no candidate verdict fields or external context fields. Quote exact original text.
